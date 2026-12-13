@@ -58,7 +58,7 @@ export interface XtreamRequestOptions {
     suppressErrorLog?: boolean;
 }
 
-export interface XtreamVodCatalogRequestOptions extends XtreamRequestOptions {
+export interface XtreamCatalogRequestOptions extends XtreamRequestOptions {
     categoryId?: string | number;
 }
 
@@ -185,7 +185,7 @@ export class XtreamApiService {
      */
     async getVodStreams(
         credentials: XtreamCredentials,
-        options?: XtreamVodCatalogRequestOptions
+        options?: XtreamCatalogRequestOptions
     ): Promise<XtreamVodStream[]> {
         const response = await this.sendRequest(
             credentials,
@@ -227,11 +227,16 @@ export class XtreamApiService {
      */
     async getSeriesStreams(
         credentials: XtreamCredentials,
-        options?: XtreamRequestOptions
+        options?: XtreamCatalogRequestOptions
     ): Promise<XtreamSerieItem[]> {
         const response = await this.sendRequest(
             credentials,
-            { action: XtreamCodeActions.GetSeries },
+            {
+                action: XtreamCodeActions.GetSeries,
+                ...(options?.categoryId !== undefined
+                    ? { category_id: options.categoryId }
+                    : {}),
+            },
             options
         );
 
@@ -247,7 +252,7 @@ export class XtreamApiService {
     async getStreams(
         credentials: XtreamCredentials,
         type: StreamType,
-        options?: XtreamRequestOptions
+        options?: XtreamCatalogRequestOptions
     ): Promise<XtreamLiveStream[] | XtreamVodStream[] | XtreamSerieItem[]> {
         switch (type) {
             case 'live':

@@ -655,7 +655,9 @@ adb shell dumpsys package com.amazon.webview.chromium | grep versionName
   **Open in external player** when it finds an installed player for the stream.
 - **"Error, something went wrong (ERR_RESPONSE_TOO_LARGE)"** when adding a
   source: the playlist or portal answer is larger than the device can hold; use
-  a smaller export (one country, no VOD) or an Xtream portal.
+  a smaller export (one country, no VOD) or an Xtream portal. An Xtream movie or
+  series list over the limit is loaded category by category, which takes longer;
+  the message then means a single category, or the live list, is too large.
 - **The screensaver starts on a list**: intended; the screen stays on while a
   stream plays.
 

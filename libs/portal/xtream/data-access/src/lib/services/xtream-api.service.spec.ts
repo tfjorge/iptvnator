@@ -229,6 +229,22 @@ describe('XtreamApiService', () => {
         );
     });
 
+    it('limits a series catalog request to one category', async () => {
+        dataService.sendIpcEvent.mockResolvedValue({ payload: [] });
+
+        await service.getStreams(credentials, 'series', { categoryId: '7' });
+
+        expect(dataService.sendIpcEvent).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({
+                params: expect.objectContaining({
+                    action: 'get_series',
+                    category_id: '7',
+                }),
+            })
+        );
+    });
+
     it('loads one VOD catalog item from its category', async () => {
         dataService.sendIpcEvent.mockResolvedValue({
             payload: [

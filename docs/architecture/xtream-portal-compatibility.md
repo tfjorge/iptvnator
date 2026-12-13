@@ -1528,6 +1528,17 @@ duplicate guard, queued choice), `serial-details-playback.service.spec.ts`
 while a launch is pending) and, for the external-player and reset rows,
 `libs/ui/components/src/lib/detail-ui/series-hero.state.spec.ts`.
 
+## Oversized browser catalogs
+
+A hosted server and the Android shell refuse a provider answer over their size
+limit (`PROVIDER_RESPONSE_TOO_LARGE`, `ERR_RESPONSE_TOO_LARGE`). When the full
+movie or series catalog is refused, `fetchPwaCatalog` requests it one
+`category_id` at a time, sequentially, and lists an item filed under several
+categories once. Every category must load: any failure fails the whole load, so
+a partial catalog is never cached. Items the provider files under no listed
+category are not returned by this path. Live catalogs and other errors are
+unchanged, and so is the Electron data source.
+
 ## Catalog order and recency
 
 Desktop, web, and TV Xtream movie and series catalogs offer Provider order

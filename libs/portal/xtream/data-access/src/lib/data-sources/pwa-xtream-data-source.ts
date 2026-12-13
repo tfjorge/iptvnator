@@ -51,6 +51,7 @@ import {
 } from './pwa-collection-identity';
 import { clearPlaylistPlaybackPositions } from './pwa-playback-position-storage';
 import { PwaCollectionStorage } from './pwa-collection-storage';
+import { fetchPwaCatalog } from './pwa-catalog-fetch';
 import { PwaCollectionCatalog } from './pwa-collection-catalog';
 import type { XtreamCachedContentItem } from './pwa-cached-content';
 
@@ -522,12 +523,11 @@ export class PwaXtreamDataSource implements IXtreamDataSource {
         );
         options?.signal?.throwIfAborted();
         const content = await this.normalizeContentItems(
-            await this.apiService.getStreams(
+            await fetchPwaCatalog(
+                this.apiService,
                 credentials,
                 type,
-                ...(options?.signal
-                    ? ([{ signal: options.signal }] as const)
-                    : [])
+                options?.signal
             ),
             type
         );
