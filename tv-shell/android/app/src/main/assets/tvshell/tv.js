@@ -86,8 +86,14 @@
         var style = document.createElement('style');
         style.setAttribute('data-tvshell', '');
         style.textContent =
-            '.' + FOCUS_CLASS + '{outline:3px solid var(--app-focus-ring,#7cc4ff)!important;outline-offset:2px!important;' +
-            'scroll-margin:32px;box-shadow:0 0 0 3px rgba(0,0,0,.55)!important;border-radius:6px}' +
+            // Seen from the sofa a thin ring is easy to lose: a thick one plus a tint. The tint is an
+            // inset shadow so it keeps the element's own background (posters, selected rows).
+            '.' + FOCUS_CLASS + '{outline:4px solid var(--app-focus-ring,#7cc4ff)!important;outline-offset:2px!important;' +
+            'scroll-margin:32px;box-shadow:0 0 0 4px rgba(0,0,0,.55),' +
+            'inset 0 0 0 100vmax color-mix(in srgb,var(--app-focus-ring,#7cc4ff) 28%,transparent)!important;border-radius:6px}' +
+            // A tinted text field reads as selected text.
+            'input.' + FOCUS_CLASS + ',textarea.' + FOCUS_CLASS + '{box-shadow:0 0 0 4px rgba(0,0,0,.55)!important}' +
+            (touchLayout ? '' : TV_TEXT_CSS) +
             'video.' + FOCUS_CLASS + '{outline-offset:-3px!important}' +
             // In fullscreen the picture fills the screen, so a ring on it (or on the fullscreen
             // root itself) is a frame around the TV, not a focus cue. Controls inside keep theirs.
@@ -98,6 +104,13 @@
             (fullMotion() ? '' : LITE_MOTION_CSS);
         (document.head || document.documentElement).appendChild(style);
     }
+
+    /**
+     * The app's small type steps, two pixels larger for reading from the sofa. Only the text
+     * grows: rows keep their height, which the virtual lists depend on.
+     */
+    var TV_TEXT_CSS = 'html:root{--app-text-2xs:.8125rem;--app-text-xs:.875rem;--app-text-sm:.9375rem;' +
+        '--app-text-md:1rem;--app-text-lg:1.0625rem}';
 
     /** Motion a Stick pays for on every frame and a remote never needs (see the performance audit). */
     var LITE_MOTION_CSS =

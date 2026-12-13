@@ -422,6 +422,10 @@ an air mouse. The D-pad still moves the focus ring.
 | Menu | context menu of the focused item; on the picture: **Open in another player**, including when Media3 is disabled; older libraries fall back to external playback; **long press**: IPTVnator settings. The HDMI-CEC context-menu key and Y on a game controller do the same |
 | ▶⏸ ⏪ ⏩ | play/pause, −15 s, +30 s |
 
+In Live TV, OK on a category moves into its channel list, OK on the playing
+channel goes fullscreen, and Live TV reopens on the last category used for that
+source. In fullscreen live TV, ▲ ▼ change channel and OK shows the controls.
+
 A physical keyboard can edit a D-pad-focused text field directly. Left and
 Right adjust the focused timeline or volume slider in fullscreen. Right
 from a channel goes through its available row actions on the way to the preview.
