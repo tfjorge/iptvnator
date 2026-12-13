@@ -478,7 +478,10 @@ from a channel goes through its available row actions on the way to the preview.
   or another app is in front does not count.
 - Memory on a 1 GB device: provider answers are capped at an eighth of the app's
   heap (64 MB at most, about 32 MB on a Fire TV Stick Lite) and refused before
-  download when the declared size is larger (`ERR_RESPONSE_TOO_LARGE`). Xtream
+  download when the declared size is larger (`ERR_RESPONSE_TOO_LARGE`). Full
+  Xtream catalogs (live, movies, series without a `category_id`) are written to
+  the app's cache first; one over that cap is streamed to the WebView from the
+  file, up to 192 MB, and the file is removed once sent. Xtream
   and Stalker JSON answers are validated and passed through verbatim instead
   of being rebuilt as maps; responses are encoded straight to UTF-8 in chunks
   (no doubling buffer, no final copy) and served from them. An M3U import is
@@ -558,7 +561,8 @@ tv-shell/
 - Only `http`/`https` provider URLs; no EPG, downloads or embedded MPV (PWA
   limits).
 - Playlists and portal answers larger than an eighth of the app's memory (about
-  32 MB on a 1 GB stick) are refused with `ERR_RESPONSE_TOO_LARGE`.
+  32 MB on a 1 GB stick) are refused with `ERR_RESPONSE_TOO_LARGE`; full Xtream
+  catalogs are the exception (192 MB, from disk).
 - The loopback server is reachable by other apps on the device (see the
   security model).
 
@@ -656,8 +660,8 @@ adb shell dumpsys package com.amazon.webview.chromium | grep versionName
 - **"Error, something went wrong (ERR_RESPONSE_TOO_LARGE)"** when adding a
   source: the playlist or portal answer is larger than the device can hold; use
   a smaller export (one country, no VOD) or an Xtream portal. An Xtream movie or
-  series list over the limit is loaded category by category, which takes longer;
-  the message then means a single category, or the live list, is too large.
+  series list over 192 MB is loaded category by category, which takes much
+  longer.
 - **The screensaver starts on a list**: intended; the screen stays on while a
   stream plays.
 

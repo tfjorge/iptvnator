@@ -11,6 +11,7 @@ import org.tvshell.iptvnator.backend.ShellSite;
 import org.tvshell.iptvnator.backend.WebBackend;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.ByteArrayOutputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -51,7 +52,8 @@ public final class TvShellServer extends NanoHTTPD {
                 return readAsset(relativePath);
             }
         }, "/api", prefs.useTvLayout(context) ? prefs.layoutWidth() : ShellSite.DEVICE_VIEWPORT);
-        this.backend = new WebBackend(new AndroidHttpFetcher(), "/api");
+        this.backend = new WebBackend(new AndroidHttpFetcher(), "/api",
+            new File(context.getApplicationContext().getCacheDir(), "catalog-spool"));
         setAsyncRunner(new DefaultAsyncRunner() {
             @Override
             public void exec(ClientHandler handler) {

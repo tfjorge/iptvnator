@@ -1,9 +1,12 @@
 package org.tvshell.iptvnator.backend;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.ConnectException;
 import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
@@ -62,14 +65,16 @@ public class HttpFetcher {
 
     private static final class EncodedBody extends FilterInputStream {
         private final long declared;
+        private final long limit;
         private final byte[] singleByte = new byte[1];
         private long count;
         private boolean eof;
         private IOException failure;
 
-        EncodedBody(InputStream in, long declared) {
+        EncodedBody(InputStream in, long declared, long limit) {
             super(in);
             this.declared = declared;
+            this.limit = limit;
         }
 
         @Override
@@ -83,7 +88,7 @@ public class HttpFetcher {
                 int read = super.read(buffer, offset, length);
                 if (read == -1) eof = true;
                 else count += read;
-                if (count > MAX_BODY_BYTES) throw new TooLargeException();
+                if (count > limit) throw new TooLargeException();
                 return read;
             } catch (IOException e) {
                 failure = e;
@@ -115,6 +120,22 @@ public class HttpFetcher {
             this.body = body;
             this.contentType = contentType;
         }
+    }
+
+    /** A body written to a file instead of held in memory; the caller deletes the file. */
+    static final class Download {
+        final File file;
+        final String contentType;
+
+        Download(File file, String contentType) {
+            this.file = file;
+            this.contentType = contentType;
+        }
+    }
+
+    /** Consumes the decoded body of a successful answer. */
+    private interface BodyReader<T> {
+        T read(InputStream in, long declared, int status, String contentType) throws IOException;
     }
 
     /**
@@ -178,12 +199,30 @@ public class HttpFetcher {
     Result get(String url, Map<String, String> headers, int timeoutMs, Cancellation cancellation) throws ProviderException {
         RequestProgress progress = new RequestProgress();
         try {
-            return fetch(url, headers, timeoutMs, progress, cancellation);
+            return fetch(url, headers, timeoutMs, progress, cancellation, MAX_BODY_BYTES, (in, declared, status, contentType) ->
+                new Result(status, new String(readAll(in, declared, MAX_BODY_BYTES), charsetOf(contentType)), contentType));
         } catch (ProviderException failure) {
             if (cancellation != null) cancellation.check();
             failure.initialResponded |= progress.initialResponded;
             throw failure;
         }
+    }
+
+    /** GET into a new file in {@code directory}, at most {@code maxBytes} of decoded body. */
+    Download download(String url, Map<String, String> headers, int timeoutMs, File directory, long maxBytes)
+            throws ProviderException {
+        return fetch(url, headers, timeoutMs, new RequestProgress(), null, maxBytes, (in, declared, status, contentType) -> {
+            if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Cannot create the download directory");
+            File file = File.createTempFile("body", null, directory);
+            boolean complete = false;
+            try (OutputStream out = new FileOutputStream(file)) {
+                copy(in, out, declared, maxBytes);
+                complete = true;
+            } finally {
+                if (!complete) file.delete();
+            }
+            return new Download(file, contentType);
+        });
     }
 
     public Result testConnection(String url, Map<String, String> headers, int timeoutMs) throws ProviderException {
@@ -245,8 +284,8 @@ public class HttpFetcher {
         return result;
     }
 
-    private Result fetch(String url, Map<String, String> headers, int timeoutMs, RequestProgress progress,
-                         Cancellation cancellation) throws ProviderException {
+    private <T> T fetch(String url, Map<String, String> headers, int timeoutMs, RequestProgress progress,
+                        Cancellation cancellation, long limit, BodyReader<T> reader) throws ProviderException {
         Set<String> visited = new HashSet<String>();
         String current = url;
         for (int redirects = 0; ; redirects++) {
@@ -288,18 +327,18 @@ public class HttpFetcher {
                 String contentType = response.header("Content-Type");
                 // Declared size first: an oversized answer is refused before a byte of it is read.
                 long declared = response.contentLength();
-                if (declared > MAX_BODY_BYTES) throw tooLarge();
+                if (declared > limit) throw tooLarge();
                 InputStream in = response.body();
                 String encoding = response.header("Content-Encoding");
                 encoding = encoding == null ? "" : encoding.toLowerCase(Locale.ROOT);
                 boolean gzip = encoding.contains("gzip");
                 boolean compressed = gzip || encoding.contains("deflate");
                 try {
-                    EncodedBody wire = compressed ? new EncodedBody(in, declared) : null;
+                    EncodedBody wire = compressed ? new EncodedBody(in, declared, limit) : null;
                     if (wire != null) in = gzip ? new GZIPInputStream(wire) : new InflaterInputStream(wire);
-                    byte[] body = readAll(in, compressed ? -1 : declared, MAX_BODY_BYTES);
+                    T body = reader.read(in, compressed ? -1 : declared, status, contentType);
                     if (wire != null) wire.requireComplete();
-                    return new Result(status, new String(body, charsetOf(contentType)), contentType);
+                    return body;
                 } finally {
                     try {
                         in.close();
@@ -317,7 +356,7 @@ public class HttpFetcher {
         }
     }
 
-    private static Charset charsetOf(String contentType) {
+    static Charset charsetOf(String contentType) {
         if (contentType != null) {
             int idx = contentType.toLowerCase().indexOf("charset=");
             if (idx >= 0) {
@@ -346,6 +385,12 @@ public class HttpFetcher {
     static byte[] readAll(InputStream in, long declared, long limit) throws IOException {
         if (declared > limit) throw new TooLargeException();
         ByteArrayOutputStream out = new ByteArrayOutputStream(declared > 0 ? (int) declared : 64 * 1024);
+        copy(in, out, declared, limit);
+        return out.toByteArray();
+    }
+
+    private static void copy(InputStream in, OutputStream out, long declared, long limit) throws IOException {
+        if (declared > limit) throw new TooLargeException();
         byte[] buffer = new byte[16 * 1024];
         long total = 0;
         int read;
@@ -355,7 +400,6 @@ public class HttpFetcher {
             out.write(buffer, 0, read);
         }
         if (declared >= 0 && total != declared) throw new IOException("Incomplete provider response");
-        return out.toByteArray();
     }
 
     /** Only exclusive, bounded protocol evidence can authorize an explicit HTTP probe. */

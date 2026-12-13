@@ -1,5 +1,6 @@
 package org.tvshell.iptvnator.backend;
 
+import java.io.File;
 import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.security.MessageDigest;
@@ -44,6 +45,16 @@ public class WebBackend {
         public final String contentType;
         public final Map<String, String> headers = new LinkedHashMap<String, String>();
         private final Utf8Sink body;
+        /** Set instead of {@link #body} for a catalog served from disk. */
+        private final CatalogSpool.Body spooled;
+
+        Response(int status, String contentType, CatalogSpool.Body spooled) {
+            this.status = status;
+            this.contentType = contentType;
+            this.body = null;
+            this.spooled = spooled;
+            headers.put("Cache-Control", "no-store");
+        }
 
         public Response(int status, String contentType, byte[] body) {
             this(status, contentType, Utf8Sink.of(body));
@@ -53,21 +64,23 @@ public class WebBackend {
             this.status = status;
             this.contentType = contentType;
             this.body = body;
+            this.spooled = null;
             headers.put("Cache-Control", "no-store");
         }
 
         /** The body size in bytes (the Content-Length). */
         public long bodyLength() {
-            return body.length();
+            return spooled != null ? spooled.length() : body.length();
         }
 
-        /** The body, read from its chunks in place; a new stream per call. */
+        /** The body, read in place; a new stream per call, except that a file is read only once. */
         public InputStream openBody() {
-            return body.openStream();
+            return spooled != null ? spooled.open() : body.openStream();
         }
 
         /** The body as one array (a copy): for tests and small answers. */
         public byte[] bodyBytes() {
+            if (spooled != null) throw new IllegalStateException("a spooled body is only streamed");
             return body.toByteArray();
         }
 
@@ -81,9 +94,21 @@ public class WebBackend {
     private final Map<String, String> providerTargets = new ConcurrentHashMap<String, String>();
     private final PlaylistDownloads playlistDownloads = new PlaylistDownloads();
 
+    /** Null: every answer is held in memory. */
+    private final CatalogSpool spool;
+
     public WebBackend(HttpFetcher fetcher, String runtimeBackendUrl) {
+        this(fetcher, runtimeBackendUrl, null);
+    }
+
+    public WebBackend(HttpFetcher fetcher, String runtimeBackendUrl, File spoolDirectory) {
+        this(fetcher, runtimeBackendUrl, spoolDirectory, HttpFetcher.MAX_BODY_BYTES, CatalogSpool.MAX_BYTES);
+    }
+
+    WebBackend(HttpFetcher fetcher, String runtimeBackendUrl, File spoolDirectory, long memoryLimit, long diskLimit) {
         this.fetcher = fetcher;
         this.runtimeBackendUrl = runtimeBackendUrl;
+        this.spool = spoolDirectory == null ? null : new CatalogSpool(fetcher, spoolDirectory, memoryLimit, diskLimit);
     }
 
     // ---------------------------------------------------------------- entry
@@ -231,9 +256,16 @@ public class WebBackend {
             String userAgent = query.get("userAgent");
             if (userAgent != null) headers.put("User-Agent", userAgent);
             String requestUrl = PortalUrls.withQuery(PortalUrls.xtreamApiUrl(base), params);
-            HttpFetcher.Result result = connectionTest
-                ? fetcher.testConnection(requestUrl, headers, TIMEOUT_XTREAM_MS)
-                : fetcher.get(requestUrl, headers, TIMEOUT_XTREAM_MS);
+            HttpFetcher.Result result;
+            if (connectionTest) {
+                result = fetcher.testConnection(requestUrl, headers, TIMEOUT_XTREAM_MS);
+            } else if (spool != null && CatalogSpool.isFullCatalog(params)) {
+                CatalogSpool.Answer catalog = spool.fetch(action, requestUrl, headers, TIMEOUT_XTREAM_MS);
+                if (catalog.streamed != null) return new Response(200, JSON_TYPE, catalog.streamed);
+                result = catalog.result;
+            } else {
+                result = fetcher.get(requestUrl, headers, TIMEOUT_XTREAM_MS);
+            }
             Map<String, Object> out = Json.object();
             out.put("action", action);
             out.put("payload", payloadOf(result.body));
